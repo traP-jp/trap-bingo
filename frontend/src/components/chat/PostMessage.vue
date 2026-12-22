@@ -133,7 +133,7 @@ const post = async () => {
 }
 
 .composer {
-  flex: none;
+  min-height: 50px;
   display: flex;
   align-items: flex-end;
   gap: 6px;
@@ -155,6 +155,7 @@ textarea {
   field-sizing: content;
   resize: none;
   flex: 1;
+  align-self: stretch;
   min-width: 0;
   max-height: 120px;
   line-height: 24px;
