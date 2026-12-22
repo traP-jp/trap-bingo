@@ -77,7 +77,7 @@ function close() {
   position: absolute;
   top: calc(100% - var(--chat-peek));
   width: 100%;
-  height: max(53%, min(220px, 60%));
+  height: min(100%, max(53%, 260px + env(safe-area-inset-bottom)));
   padding-bottom: env(safe-area-inset-bottom);
   overflow: hidden;
   border-radius: 22px 22px 0 0;

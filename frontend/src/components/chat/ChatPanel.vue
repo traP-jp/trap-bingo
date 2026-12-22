@@ -29,15 +29,15 @@ watch(
 )
 
 async function sent(message: Message, origin?: DOMRect) {
-  // WebSocket 経由で表示済みなら、同じ投稿をもう一度飛ばさない。
   const alreadyVisible = messages.some((item) => item.messageId === message.messageId)
   emit('sent', message)
+  // WebSocket で先に届いた投稿は履歴に保存し、読んでいる位置を変えない。
+  if (alreadyVisible) return
   await nextTick()
   latest()
   // useChatScroll が新着分の移動を設定してから残りの距離を測る。
   await nextTick()
-  if (alreadyVisible || !origin || !panel.value || !rows.value || reducedMotion.value === 'reduce')
-    return
+  if (!origin || !panel.value || !rows.value || reducedMotion.value === 'reduce') return
   const bubble = rows.value.querySelector<HTMLElement>(
     `[data-message-id="${CSS.escape(message.messageId)}"]`,
   )
@@ -59,7 +59,7 @@ async function sent(message: Message, origin?: DOMRect) {
   // 新着時に履歴全体が上がる分を除き、移動後の位置に着地させる。
   const transform = getComputedStyle(rows.value).transform
   const shift = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42
-  // WebSocket が先に届いた場合も、現在位置から吹き出しに少し先行して場所を空ける。
+  // 現在位置から吹き出しに少し先行して場所を空ける。
   if (shift > 0) {
     for (const animation of rows.value.getAnimations()) animation.cancel()
     rows.value.animate([{ transform: `translateY(${shift}px)` }, { transform: 'none' }], {
@@ -202,6 +202,10 @@ header {
   flex: 1;
   min-height: 0;
   position: relative;
+}
+.drawer .feed {
+  /* 長文とエラーが同時に表示されても、入力欄と高さを分け合う。 */
+  flex-basis: 88px;
 }
 .timeline {
   height: 100%;
