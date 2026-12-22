@@ -29,12 +29,15 @@ watch(
 )
 
 async function sent(message: Message, origin?: DOMRect) {
+  // WebSocket 経由で表示済みなら、同じ投稿をもう一度飛ばさない。
+  const alreadyVisible = messages.some((item) => item.messageId === message.messageId)
   emit('sent', message)
   await nextTick()
   latest()
   // useChatScroll が新着分の移動を設定してから残りの距離を測る。
   await nextTick()
-  if (!origin || !panel.value || !rows.value || reducedMotion.value === 'reduce') return
+  if (alreadyVisible || !origin || !panel.value || !rows.value || reducedMotion.value === 'reduce')
+    return
   const bubble = rows.value.querySelector<HTMLElement>(
     `[data-message-id="${CSS.escape(message.messageId)}"]`,
   )
@@ -157,6 +160,7 @@ async function sent(message: Message, origin?: DOMRect) {
   flex-direction: column;
   height: 100%;
   color: #192e50;
+  --header-height: 50px;
   --chat-bubble: rgb(255 255 255 / 0.8);
   --chat-meta: #465c78;
   --chat-time: #546881;
@@ -170,6 +174,7 @@ async function sent(message: Message, origin?: DOMRect) {
   overflow: hidden;
 }
 .drawer {
+  --header-height: 0px;
   background: transparent;
   backdrop-filter: none;
   box-shadow: none;
@@ -179,15 +184,19 @@ async function sent(message: Message, origin?: DOMRect) {
   min-height: 0;
 }
 header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  pointer-events: none;
   display: flex;
   align-items: center;
-  padding: 0 18px;
-  height: 50px;
-  flex: none;
-  background: rgb(255 255 255 / 0.52);
-  border-bottom: 1px solid rgb(255 255 255 / 0.6);
+  padding: 0 18px 14px;
+  height: calc(var(--header-height) + 14px);
   font-weight: 800;
   letter-spacing: 0.03em;
+  background: rgb(255 255 255 / 0.5);
+  backdrop-filter: blur(14px) saturate(1.4);
+  mask-image: linear-gradient(to bottom, black 70%, transparent);
 }
 .feed {
   flex: 1;
@@ -200,7 +209,7 @@ header {
   overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-width: none;
-  padding: 14px 16px 10px;
+  padding: calc(var(--header-height) + 14px) 16px 10px;
 }
 .timeline::-webkit-scrollbar {
   display: none;
