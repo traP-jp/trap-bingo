@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useToast } from '@nuxt/ui/composables'
 import type { Message } from '@/api/schema'
 import { apiClient } from '@/api/apiClient'
 import { useRoomWebSocketStore } from '@/stores/roomWebSocket'
@@ -11,20 +10,32 @@ const input = ref<HTMLTextAreaElement>()
 const room = useRoomWebSocketStore()
 const newMessage = ref('')
 const sending = ref(false)
-const toast = useToast()
+const errorMessage = ref('')
+const composing = ref(false)
+let compositionEndedAt = -Infinity
+
+function endComposition(event: CompositionEvent) {
+  composing.value = false
+  compositionEndedAt = event.timeStamp
+}
+
+function handleEnter(event: KeyboardEvent) {
+  if (composing.value || event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  // Safari では変換確定の keydown より先に compositionend が届くことがある。
+  if (event.repeat || event.timeStamp - compositionEndedAt < 30) return
+  input.value?.form?.requestSubmit()
+}
+
 const messageLength = computed(() => Array.from(newMessage.value).length)
-const canSend = computed(() => newMessage.value.trim().length > 0 && !sending.value)
+const canSend = computed(
+  () => newMessage.value.trim().length > 0 && !sending.value && !composing.value,
+)
 
 const post = async () => {
-  if (!canSend.value || sending.value) return
+  if (!canSend.value) return
   if (messageLength.value > 500) {
-    toast.add({
-      title: '500文字を超えています',
-      description: `現在 ${messageLength.value} 文字です。短くしてから送信してください。`,
-      color: 'warning',
-      icon: 'i-lucide-text',
-      class: 'mb-12',
-    })
+    errorMessage.value = `現在 ${messageLength.value} 文字です。500文字以内にしてください。`
     return
   }
   input.value?.focus({ preventScroll: true })
@@ -38,6 +49,8 @@ const post = async () => {
         fill: 'forwards',
       })
   sending.value = true
+  errorMessage.value = ''
+  newMessage.value = ''
   try {
     const response = await apiClient.POST('/api/rooms/{roomId}/chats', {
       params: { path: { roomId } },
@@ -45,21 +58,13 @@ const post = async () => {
     })
     if (response.error) throw new Error(`HTTP Error: ${response.error}`)
     await press?.finished
-    const unchanged = newMessage.value === content
-    const origin = unchanged ? input.value?.form?.getBoundingClientRect() : undefined
-    if (unchanged) newMessage.value = ''
+    const origin =
+      !newMessage.value && !composing.value ? input.value?.form?.getBoundingClientRect() : undefined
     if (response.data) emit('sent', response.data, origin)
   } catch (error) {
     console.error('Error', error)
-    if (room.roomState !== 'finished') {
-      toast.add({
-        title: '送信できませんでした',
-        description: '時間をおいて再度お試しください。',
-        color: 'error',
-        icon: 'i-lucide-circle-alert',
-        class: 'mb-12',
-      })
-    }
+    if (!newMessage.value && !composing.value) newMessage.value = content
+    errorMessage.value = '送信できませんでした。時間をおいて再度お試しください。'
   } finally {
     press?.cancel()
     sending.value = false
@@ -72,35 +77,34 @@ const post = async () => {
     <UIcon name="i-lucide-lock-keyhole" aria-hidden="true" class="size-4" />
     ゲームが終了したため送信できません
   </p>
-  <form v-else class="composer" @submit.prevent="post">
-    <textarea
-      ref="input"
-      v-model="newMessage"
-      rows="1"
-      placeholder="メッセージを入力"
-      aria-label="メッセージ"
-      enterkeyhint="send"
-      @keydown.enter.exact="
-        (event) => {
-          if (!event.isComposing && event.keyCode !== 229) {
-            event.preventDefault()
-            post()
-          }
-        }
-      "
-    />
-    <span v-if="messageLength >= 450" class="count" :class="{ over: messageLength > 500 }"
-      >{{ messageLength }}/500</span
-    >
-    <UChatPromptSubmit
-      aria-label="送信"
-      icon="i-lucide-arrow-up"
-      :disabled="!canSend"
-      :loading="sending"
-      class="send"
-      @mousedown.prevent
-    />
-  </form>
+  <template v-else>
+    <p v-if="errorMessage" role="alert" class="send-error">{{ errorMessage }}</p>
+    <form class="composer" @submit.prevent="post">
+      <textarea
+        ref="input"
+        v-model="newMessage"
+        rows="1"
+        placeholder="メッセージを入力"
+        aria-label="メッセージ"
+        enterkeyhint="send"
+        @input="errorMessage = ''"
+        @compositionstart="composing = true"
+        @compositionend="endComposition"
+        @keydown.enter.exact="handleEnter"
+      />
+      <span v-if="messageLength >= 450" class="count" :class="{ over: messageLength > 500 }"
+        >{{ messageLength }}/500</span
+      >
+      <UChatPromptSubmit
+        aria-label="送信"
+        icon="i-lucide-arrow-up"
+        :disabled="!canSend"
+        :loading="sending"
+        class="send"
+        @mousedown.prevent
+      />
+    </form>
+  </template>
 </template>
 
 <style scoped>
@@ -117,7 +121,19 @@ const post = async () => {
   font-weight: 600;
 }
 
+.send-error {
+  flex: none;
+  margin: 4px 14px 0;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #fff1f2;
+  color: #a31939;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 .composer {
+  flex: none;
   display: flex;
   align-items: flex-end;
   gap: 6px;

@@ -47,7 +47,7 @@ export function useDisplayEffects() {
       return
     }
 
-    topText.value = String(increasedBingoCount) + ' players'
+    topText.value = increasedBingoCount === 1 ? '1 player' : `${increasedBingoCount} players`
     bottomText.value = 'BINGO!!!'
     void playCutin()
   })
